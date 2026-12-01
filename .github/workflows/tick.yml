@@ -1,0 +1,33 @@
+name: Ascend reminders tick
+# Calls the Ascend server job every 10 minutes so reminders and nudges go out on time.
+# The key lives in the CRON_KEY secret. Nothing else is in this repo.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+    - cron: '17 3 1 * *'      # monthly heartbeat commit, so GitHub never pauses the schedule for inactivity
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Run the Ascend job
+        env:
+          KEY: ${{ secrets.CRON_KEY }}
+        run: |
+          for i in 1 2 3; do
+            out=$(curl -sS -m 200 "https://epulse.ng/ascend/backend/cron.php?key=$KEY") && { echo "$out"; exit 0; }
+            sleep 15
+          done
+          exit 1
+  heartbeat:
+    if: github.event.schedule == '17 3 1 * *'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          date -u +%FT%TZ > heartbeat.txt
+          git config user.name "Ascend timer"; git config user.email "timer@epulse.ng"
+          git add heartbeat.txt; git commit -m "heartbeat" && git push
